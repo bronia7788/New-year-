@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Открытка для тебя</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#000;overflow:hidden;color:#eee;font-family:-apple-system,Roboto,sans-serif}
+#show{position:fixed;inset:0;padding:env(safe-area-inset-top) 12px env(safe-area-inset-bottom);max-width:520px;margin:auto;display:flex;flex-direction:column}
+canvas{flex:1;min-height:0;width:100%}
+#code{height:150px;margin-bottom:10px;border:1px solid #25303a;border-radius:12px;background:#0d1117;font:11px/17px ui-monospace,Menlo,monospace;overflow:hidden;transition:opacity 1s}
+#code b{display:block;font-weight:400;color:#8b949e;padding:5px 12px;border-bottom:1px solid #25303a}
+#code pre{padding:6px 12px;height:118px;overflow:hidden;color:#e6edf3;font:inherit}
+</style>
+</head>
+<body>
+<div id="show">
+  <canvas id="c"></canvas>
+  <div id="code"><b>🔴 🟡 🟢&nbsp; elka.py</b><pre id="src"></pre></div>
+</div>
+<script>
+const tg=window.Telegram&&Telegram.WebApp;
+try{tg.ready();tg.expand();tg.setHeaderColor('#000000')}catch(e){}
+const haptic=s=>{try{tg.HapticFeedback.impactOccurred(s)}catch(e){}};
+// Имя: ?name=Аня или t.me/бот/app?startapp=Anya
+const NAME=new URLSearchParams(location.search).get('name')||(tg&&tg.initDataUnsafe&&tg.initDataUnsafe.start_param)||'';
+const $=id=>document.getElementById(id), rnd=(a,b)=>a+Math.random()*(b-a);
+
+/* сцена */
+const cv=$('c'),x=cv.getContext('2d',{alpha:false});
+let W,H,D,GL,t0=0,running=false,last=0,sparks=[],stage=0;
+const N=innerWidth<700?2000:2800, WORD='сНовымГодом';
+const snow=Array.from({length:55},()=>({x:Math.random(),y:Math.random(),s:rnd(.6,2.4),p:rnd(0,7)}));
+function size(){D=Math.min(devicePixelRatio||1,1.5);W=cv.clientWidth;H=cv.clientHeight;cv.width=W*D;cv.height=H*D;x.setTransform(D,0,0,D,0,0);GL=x.createRadialGradient(W/2,H*.55,0,W/2,H*.55,Math.min(H*.8,W*2)*.5);GL.addColorStop(0,'rgba(20,200,100,.22)');GL.addColorStop(1,'rgba(0,0,0,0)');if(stage)textPoints()}
+addEventListener('resize',size);
+
+const cache={};
+function glyph(ch,col){const m=cache[col]||(cache[col]={});if(m[ch])return m[ch];const c=document.createElement('canvas');c.width=c.height=24;const g=c.getContext('2d');g.font='bold 18px monospace';g.textAlign='center';g.textBaseline='middle';g.shadowColor=col;g.shadowBlur=6;g.fillStyle=col;g.fillText(ch,12,12);return m[ch]=c}
+
+/* точки ёлки: ярусы, игрушки, гирлянда, звезда, ствол */
+const P=Array.from({length:N},(_,i)=>{
+  let h,a=rnd(0,6.283),r,col,kind=i/N;
+  if(kind<.74){h=1-Math.pow(Math.random(),.62);const tier=(h*7)%1,br=.86+.14*Math.pow(Math.abs(Math.sin(a*6+Math.floor(h*7)*2)),.5);r=(1-h*.96)*.62*(1.28-tier*.6)*br*(Math.random()<.75?rnd(.82,1.04):rnd(.35,.82));h-=r*.06*(1-tier);col=['#00a84f','#00d665','#39ff8b','#008a45','#10c45c','#b6ffd0'][i%11%6]}
+  else if(kind<.83){h=rnd(0,1);a=h*34+(i%2)*3.14;r=(1-h)*.62+.025;col='#ffd66b'}
+  else if(kind<.91){const b=i%80;h=(b%16)/18+.03+rnd(-.014,.014);a=b*2.4+rnd(-.05,.05);r=(1-h)*.62+.02;col=['#ff4059','#4db8ff','#ff8ad8','#ffffff','#ffad33'][b%5]}
+  else if(kind<.96){const s=rnd(0,6.283),q=Math.sqrt(Math.random())*(.55+.45*Math.pow(Math.abs(Math.cos(s*2.5)),3))*.1;return{star:1,sx:Math.cos(s-1.571)*q,h:1.06-Math.sin(s-1.571)*q,col:'#ffe27a',ch:'★',x:rnd(0,400),y:rnd(0,700),d:rnd(0,1)}}
+  else{h=rnd(-.13,0);r=rnd(0,.08);col='#9a6337'}
+  return{h,a,r,col,ch:WORD[i%WORD.length],x:rnd(-100,500),y:rnd(-200,900),d:rnd(0,1)}
+});
+
+/* точки надписи 2027 */
+let TXT=[];
+function textPoints(){const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');g.font=`900 ${Math.min(W*.36,H*.3)}px Arial`;g.textAlign='center';g.textBaseline='middle';g.fillText('2027',W/2,H*.3);
+  const data=g.getImageData(0,0,c.width,c.height).data,pts=[];
+  for(let y=0;y<c.height;y+=4)for(let i=0;i<c.width;i+=4)if(data[(y*c.width+i)*4+3]>128)pts.push([i,y]);
+  TXT=pts.sort(()=>Math.random()-.5)}
+
+function boom(cx,cy){const col=['#ff4059','#ffd66b','#4db8ff','#ff8ad8','#5dffa0'][Math.random()*5|0];for(let i=0;i<36;i++){const a=rnd(0,6.283),v=rnd(30,170);sparks.push({x:cx,y:cy,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:1.6,col})}haptic('medium')}
+
+function frame(now){
+  const t=(now-t0)/1000,dt=Math.min(.05,(now-last)/1000);last=now;
+  x.globalAlpha=1;x.fillStyle='#000';x.fillRect(0,0,W,H);x.globalAlpha=.7;x.fillStyle='#dbefff';
+  for(const s of snow){s.y=(s.y+dt*s.s*.035)%1;x.fillRect(s.x*W+Math.sin(t+s.p)*14,s.y*H,s.s*1.6,s.s*1.6)}
+  if(stage===0&&t>10){stage=1;textPoints();for(const p of P){p.vx=rnd(-260,260);p.vy=rnd(-320,180)}haptic('heavy')}
+  if(!stage){x.globalAlpha=Math.min(1,t/3);x.fillStyle=GL;x.fillRect(0,0,W,H)}
+  const TH=Math.min(H*.76,W*2),RW=Math.min(W*.47,TH*.36)/.72,S=TH,base=H*.85,rot=t*1.05;
+  P.forEach((p,i)=>{
+    let tx,ty,al=1,sz=Math.max(9,TH/42),col=p.col,ch=p.ch;
+    if(stage===0){
+      if(p.star){tx=W/2+p.sx*TH*.8;ty=base-(p.h-.04)*TH*.86;sz*=1.3;al=.75+.25*Math.sin(t*5+i)}
+      else{const a=p.a+rot,z=Math.sin(a)*p.r;tx=W/2+Math.cos(a)*p.r*RW;ty=base-p.h*TH*.86+z*RW*.22;al=Math.max(.35,.78+z*.8);if(i/N>=.74&&i/N<.91){sz*=1.45;al=Math.max(.3,.85+z)}
+        if(p.col==='#ffd66b')al*=.5+.5*Math.sin(t*6-p.h*30)}
+      const k=Math.max(0,Math.min(1,(t-p.d*.7-Math.max(0,p.h)*1)/1.1)),e=1-Math.pow(1-k,3);
+      const sw=(1-e)*4;const px=p.x+(tx-p.x)*e+Math.sin(sw+i)*sw*8,py=p.y+(ty-p.y)*e;p.cx=px;p.cy=py;al*=.15+.85*e;
+    }else if(t<10.7){p.vy+=200*dt;p.cx+=p.vx*dt;p.cy+=p.vy*dt}
+    else{const q=TXT[i%TXT.length];if(!q)return;const k=1-Math.exp(-dt*(7+p.d*8));
+      p.cx+=(q[0]+Math.sin(t*2+i)*1.2-p.cx)*k;p.cy+=(q[1]-p.cy)*k;col=['#ffd66b','#fff1c2','#ffad33','#ff4059'][i%4];sz=9;al=.7+.3*Math.sin(t*4+q[0]*.04)}
+    x.globalAlpha=Math.max(0,Math.min(1,al));x.drawImage(glyph(ch,col),p.cx-sz/2,p.cy-sz/2,sz,sz)
+  });
+  if(t>11.1){
+    if(Math.random()<dt*1.4)boom(rnd(.1,.9)*W,rnd(.05,.7)*H);
+    x.textAlign='center';const lines=[['С Новым годом'+(NAME?',':'!'),26,11.2,'#fff'],...(NAME?[[NAME+'!',26,11.4,'#ff8ad8']]:[]),['Пусть в 2027-м чудо всё-таки случится',15,11.6,'#ffd66b']];
+    lines.forEach(([s,f,at,c],i)=>{const k=Math.max(0,Math.min(1,(t-at)*3));x.globalAlpha=k;x.fillStyle=c;x.font=`600 ${f}px -apple-system,Roboto,sans-serif`;x.fillText(s,W/2,H*.56+i*36+(1-k)*20,W-16)});
+  }
+  sparks=sparks.filter(s=>(s.l-=dt)>0);
+  for(const s of sparks){s.vy+=60*dt;s.vx*=.98;s.vy*=.98;s.x+=s.vx*dt;s.y+=s.vy*dt;x.globalAlpha=Math.min(1,s.l);x.fillStyle=s.col;x.fillRect(s.x,s.y,3,3)}
+  x.globalAlpha=1;
+  type(t);
+  requestAnimationFrame(frame)
+}
+
+const CODE=`import winter, magic
+from new_year import snow, lights, midnight
+
+WARMTH = float("inf")
+year = 2026
+
+def decorate(tree):
+    for i in range(80):
+        ball = Ornament(color=magic.pick(i))
+        tree.hang(ball, height=i % 16)
+    tree.wrap(lights, turns=5)
+    tree.top(Star(glow=1.0))
+
+def snowfall(sky):
+    while winter.is_here():
+        flake = snow.born(sky.top)
+        flake.drift(wind=0.3)
+        yield flake
+
+def memories(year):
+    good = [day for day in year if day.smiled]
+    bad = [day for day in year if day.hurt]
+    bad.clear()
+    return good * 2
+
+def tree(t):
+    for layer in range(5):
+        for branch in spiral(layer):
+            x, y, z = rotate(branch, t * 0.7)
+            screen.put(x, y, "сНовымГодом")
+    garland.blink(speed=6)
+    star.shine()
+
+def wish(you):
+    while year < 2027:
+        wait(midnight)
+    snow.fall(); fireworks.launch()
+    return "счастья тебе, " + you
+
+def celebrate():
+    table.add("мандарины", "оливье")
+    clock.wait(until=midnight)
+    for second in range(10, 0, -1):
+        print(second)
+    dreams.make_true()
+    return "ура!"
+
+wish(you="тебе")
+celebrate()`;
+const HL=/("[^"]*"?)|\b(def|for|in|while|return)\b|\b(\d+(?:\.\d+)?)\b|(\w+)(?=\()/g;
+const paint=l=>l.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(HL,(m,str,kw,num)=>`<span style="color:${str?'#a5d6ff':kw?'#ff7b72':num?'#ffd66b':'#d2a8ff'}">${m}</span>`);
+let typed=0,wait=0,prev=0,shown='';
+function type(t){
+  // скорость печати: весь код за 20.2 с
+  typed=Math.floor(CODE.length*Math.max(0,Math.min(1,t/20.2)));
+  const key=typed+':'+(t*2%2<1);if(key===shown)return;shown=key;
+  const lines=CODE.slice(0,typed).split('\n'),cur=`<i style="opacity:${t*2%2<1?1:0}">▋</i>`;
+  const el=$('src');el.innerHTML=lines.map((l,n)=>`<span style="color:#484f58">${String(n+1).padStart(2)}  </span>`+paint(l)).join('\n')+cur;el.scrollTop=1e5
+}
+
+function start(){
+  size();t0=last=performance.now();requestAnimationFrame(frame)
+}
+cv.onclick=e=>{if((performance.now()-t0)/1000>26){stage=0;sparks=[];$('code').style.opacity=1;t0=performance.now();return}const r=cv.getBoundingClientRect();boom(e.clientX-r.left,e.clientY-r.top)};
+start();
+</script>
+</body>
+</html>
